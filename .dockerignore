@@ -1,0 +1,74 @@
+# =============================================================================
+# .dockerignore — Carbon-Aware Dynamic Task Scheduler
+# Excludes files from the Docker build context.
+# This matters because the build context is the project root (.),
+# which includes benchmarks, tests, docs etc.
+# =============================================================================
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# Secrets — never send to Docker daemon
+.env
+*.env
+secrets/
+
+# Python bytecode
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+
+# Test suite — not needed at runtime
+tests/
+benchmarks/
+
+# Documentation and developer files
+*.md
+*.rst
+docs/
+.readthedocs.yml
+CONTRIBUTING.md
+README.md
+LICENSE
+
+# IDE / editor artefacts
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+*.whl
+
+# Alembic versions directory (migrations run separately)
+# migrations/versions/  # include this if you want Alembic in the container
+
+# Node.js (if any frontend tooling exists)
+node_modules/
+npm-debug.log
+
+# Jupyter notebooks (research analysis, not needed at runtime)
+*.ipynb
+.ipynb_checkpoints/
+
+# Coverage reports
+.coverage
+htmlcov/
+
+# Large data files
+*.csv
+*.parquet
+*.pkl
+*.h5
+results/
+output/

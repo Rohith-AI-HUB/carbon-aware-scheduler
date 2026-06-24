@@ -1,0 +1,196 @@
+# =============================================================================
+# docker-compose.yml — Carbon-Aware Dynamic Task Scheduler
+#
+# Services:
+#   postgres   — PostgreSQL 15-alpine, persistent volume, health check
+#   scheduler  — FastAPI + NSGA-II optimizer (uvicorn, single worker)
+#   dashboard  — Nginx serving static dashboard + API reverse proxy
+#
+# Quick start:
+#   cp .env.example .env          # edit passwords etc.
+#   docker compose up --build
+#
+# After startup:
+#   API docs  → http://localhost:8000/docs
+#   Dashboard → http://localhost:8080
+#   Health    → http://localhost:8000/health
+#   WS        → ws://localhost:8000/ws/live
+#
+# Requires: Docker Engine 23+ (compose v2 syntax)
+# =============================================================================
+
+services:
+
+  # ── PostgreSQL 15 ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: carbon_scheduler_db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB:       ${DB_NAME:-carbon_scheduler}
+      POSTGRES_USER:     ${DB_USER:-scheduler_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-scheduler_pass}
+      # Tune shared_buffers for simulation workload (256 MB)
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+
+    volumes:
+      # Persistent data — survives container restarts
+      - postgres_data:/var/lib/postgresql/data
+      # Init script — runs ONCE on first container creation
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+
+    ports:
+      # Only expose to localhost in dev — remove in production
+      - "${DB_PORT_EXPOSED:-5432}:5432"
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "pg_isready -U ${DB_USER:-scheduler_user} -d ${DB_NAME:-carbon_scheduler}"
+      interval:     5s
+      timeout:      5s
+      retries:      10
+      start_period: 15s
+
+    networks:
+      - scheduler_net
+
+    # Tuning via command-line flags (PostgreSQL 15 defaults are conservative)
+    command: >
+      postgres
+        -c shared_buffers=256MB
+        -c effective_cache_size=512MB
+        -c max_connections=50
+        -c checkpoint_completion_target=0.9
+        -c wal_buffers=16MB
+        -c default_statistics_target=100
+        -c random_page_cost=1.1
+        -c log_min_duration_statement=500
+
+
+  # ── FastAPI Scheduler ──────────────────────────────────────────────────────
+  scheduler:
+    build:
+      context: .                              # project root
+      dockerfile: services/scheduler/Dockerfile
+    image: carbon-aware-scheduler:latest
+    container_name: carbon_scheduler_api
+    restart: unless-stopped
+
+    environment:
+      # ── Database ────────────────────────────────────────────────────────
+      DB_HOST:     postgres
+      DB_PORT:     5432
+      DB_NAME:     ${DB_NAME:-carbon_scheduler}
+      DB_USER:     ${DB_USER:-scheduler_user}
+      DB_PASSWORD: ${DB_PASSWORD:-scheduler_pass}
+
+      # ── Application ─────────────────────────────────────────────────────
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DEBUG:     ${DEBUG:-false}
+
+      # ── Simulation clock ─────────────────────────────────────────────────
+      # 1 simulated hour = SIM_SECONDS_PER_HOUR real seconds.
+      # Default 10s → full 24h sim finishes in 4 real minutes.
+      # Use 3600 for real-time testing; 1 for fast smoke-tests.
+      SIM_SECONDS_PER_HOUR:         ${SIM_SECONDS_PER_HOUR:-10.0}
+      SIM_TOTAL_SIM_HOURS:          ${SIM_TOTAL_SIM_HOURS:-24}
+      SIM_SCHEDULER_TICK_SECONDS:   ${SIM_SCHEDULER_TICK_SECONDS:-2.0}
+      SIM_TASK_ARRIVAL_RATE_PER_SIM_HOUR: ${SIM_TASK_ARRIVAL_RATE_PER_SIM_HOUR:-120}
+      SIM_CLASS_A_FRACTION:         ${SIM_CLASS_A_FRACTION:-0.35}
+
+      # ── NSGA-II ──────────────────────────────────────────────────────────
+      NSGA2_POPULATION_SIZE:    ${NSGA2_POPULATION_SIZE:-50}
+      NSGA2_N_GENERATIONS:      ${NSGA2_N_GENERATIONS:-30}
+      NSGA2_TASK_THRESHOLD:     ${NSGA2_TASK_THRESHOLD:-50}
+      NSGA2_MIN_BATCH_FOR_NSGA2: ${NSGA2_MIN_BATCH_FOR_NSGA2:-8}
+
+      # ── Objective weights (must sum to 1.0) ──────────────────────────────
+      W_CARBON:     ${W_CARBON:-0.35}
+      W_LATENCY:    ${W_LATENCY:-0.30}
+      W_ENERGY:     ${W_ENERGY:-0.20}
+      W_CONGESTION: ${W_CONGESTION:-0.15}
+
+      # ── Concurrency ──────────────────────────────────────────────────────
+      CONCURRENCY_TICK_TIMEOUT_SECONDS: ${CONCURRENCY_TICK_TIMEOUT_SECONDS:-5.0}
+
+      # ── Time-series write batching ────────────────────────────────────────
+      TSERIES_METRIC_FLUSH_BATCH_SIZE:      ${TSERIES_METRIC_FLUSH_BATCH_SIZE:-50}
+      TSERIES_METRIC_FLUSH_INTERVAL_SECONDS: ${TSERIES_METRIC_FLUSH_INTERVAL_SECONDS:-5.0}
+      TSERIES_METRIC_BUFFER_MAX_SIZE:       ${TSERIES_METRIC_BUFFER_MAX_SIZE:-500}
+
+    ports:
+      # Direct API access (useful for dev without going through Nginx)
+      - "${SCHEDULER_PORT:-8000}:8000"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "curl -sf http://localhost:8000/health || exit 1"
+      interval:     10s
+      timeout:      5s
+      retries:      6
+      start_period: 45s     # init_db + seed_nodes can take ~30s on first boot
+
+    networks:
+      - scheduler_net
+
+    # Mount .env file into container if present (overrides env: above)
+    env_file:
+      - path: .env
+        required: false       # don't fail if .env doesn't exist
+
+
+  # ── Dashboard (Nginx) ──────────────────────────────────────────────────────
+  dashboard:
+    build:
+      context: services/dashboard
+      dockerfile: Dockerfile
+    image: carbon-aware-dashboard:latest
+    container_name: carbon_scheduler_dashboard
+    restart: unless-stopped
+
+    ports:
+      - "${DASHBOARD_PORT:-8080}:80"
+
+    depends_on:
+      scheduler:
+        condition: service_healthy
+
+    networks:
+      - scheduler_net
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -qO- http://localhost/health || exit 1"
+      interval:     15s
+      timeout:      5s
+      retries:      3
+      start_period: 10s
+
+
+# =============================================================================
+# Named volumes
+# =============================================================================
+volumes:
+  postgres_data:
+    name: carbon_scheduler_postgres_data
+    driver: local
+
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  scheduler_net:
+    name: carbon_scheduler_network
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

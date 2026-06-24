@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Carbon-Aware Scheduler · Live Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+:root {
+  --bg:       #F7F8FA;
+  --bg-card:  #FFFFFF;
+  --border:   #E2E6ED;
+  --shadow:   0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --text:     #1A1D23;
+  --text2:    #5B6778;
+  --text3:    #9CA3B0;
+  --green:    #10B981;
+  --green-bg: #10B98112;
+  --amber:    #F59E0B;
+  --amber-bg: #F59E0B12;
+  --red:      #EF4444;
+  --red-bg:   #EF444412;
+  --blue:     #0EA5E9;
+  --purple:   #8B5CF6;
+  --font-sans: 'Inter', -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius:   8px;
+  --gap:      12px;
+}
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html,body { height:100%; background:var(--bg); color:var(--text); font-family:var(--font-sans); font-size:13px; overflow-x:hidden; }
+body { display:flex; flex-direction:column; min-height:100vh; }
+
+.green { color:var(--green); } .amber { color:var(--amber); } .red { color:var(--red); }
+.green-bg  { background:var(--green-bg); }
+.amber-bg  { background:var(--amber-bg); }
+.red-bg    { background:var(--red-bg); }
+
+/* ── Header ── */
+#header {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+  padding:16px 24px 10px; background:var(--bg-card); border-bottom:1px solid var(--border);
+  position:sticky; top:0; z-index:100;
+}
+#header h1 {
+  font-family:var(--font-sans); font-weight:700; font-size:1.15rem;
+  letter-spacing:-0.02em; color:var(--text); line-height:1.3;
+}
+#header h1 small { display:block; font-weight:400; font-size:0.7rem; color:var(--text3); letter-spacing:0; margin-top:2px; max-width:520px; }
+#header .head-right { display:flex; align-items:center; gap:10px; margin-top:2px; flex-shrink:0; }
+.conn { display:flex; align-items:center; gap:5px; font-size:0.6rem; color:var(--text3); }
+.conn-dot { width:6px; height:6px; border-radius:50%; background:var(--red); }
+.conn-dot.live { background:var(--green); }
+.clock-badge {
+  font-family:var(--font-mono); font-size:0.85rem; font-weight:600;
+  padding:4px 12px; border-radius:4px; background:var(--bg); color:var(--text);
+}
+.phase-badge { font-size:0.65rem; color:var(--text3); }
+
+/* ── Banners ── */
+.banner {
+  display:none; align-items:center; gap:8px;
+  padding:8px 24px; font-size:0.75rem; font-weight:500;
+}
+.banner.show { display:flex; }
+.banner-danger { background:#FEF2F2; color:var(--red); border-bottom:1px solid var(--red-bg); }
+.banner-success { background:#F0FDF4; color:#059669; border-bottom:1px solid #D1FAE5; }
+
+/* ── Page subhead ── */
+#page-subhead {
+  padding:12px 24px 0; font-size:0.75rem; color:var(--text3); line-height:1.4;
+}
+
+/* ── Badge bar ── */
+#badge-bar {
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px 24px 0;
+}
+.badge {
+  display:inline-flex; align-items:center; gap:3px;
+  padding:3px 10px; border-radius:99px; font-size:0.6rem; font-weight:600;
+}
+.badge-green  { background:var(--green-bg); color:var(--green); }
+.badge-red    { background:var(--red-bg);   color:var(--red); }
+.badge-amber  { background:var(--amber-bg); color:var(--amber); }
+.badge-blue   { background:#0EA5E912; color:var(--blue); }
+.badge-muted  { background:#9CA3B012; color:var(--text3); }
+
+/* ── KPI strip ── */
+#kpi-strip {
+  display:flex; gap:10px; padding:10px 24px;
+  overflow-x:auto; flex-shrink:0;
+}
+.kpi {
+  display:flex; flex-direction:column; gap:1px;
+  background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+  padding:10px 16px; min-width:110px; flex-shrink:0;
+  box-shadow:var(--shadow);
+}
+.kpi-value { font-weight:700; font-size:1.15rem; color:var(--text); font-family:var(--font-mono); line-height:1.3; }
+.kpi-label { font-size:0.6rem; color:var(--text3); text-transform:uppercase; letter-spacing:0.04em; }
+.kpi-sub { font-size:0.6rem; color:var(--text3); margin-top:1px; }
+
+/* ── Main grid ── */
+#main { display:flex; flex-direction:column; padding:12px 24px 24px; gap:12px; flex:1; }
+.row { display:flex; gap:12px; }
+.row-2 { display:grid; grid-template-columns:2fr 1fr; gap:12px; }
+.row-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+@media(max-width:900px) { .row-2,.row-3 { grid-template-columns:1fr; } }
+.panel {
+  background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius);
+  padding:16px 18px; box-shadow:var(--shadow);
+  display:flex; flex-direction:column;
+}
+.panel-title { font-size:0.85rem; font-weight:600; color:var(--text); }
+.panel-sub { font-size:0.65rem; color:var(--text3); margin-top:2px; line-height:1.3; }
+.panel-head { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:10px; gap:10px; }
+.chart-box { position:relative; flex:1; min-height:180px; }
+
+/* ── Export button ── */
+.export-btn {
+  display:inline-flex; align-items:center; gap:3px;
+  padding:4px 10px; border-radius:4px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text3); font-size:0.6rem; font-weight:500;
+  cursor:pointer; transition:all 0.15s; white-space:nowrap; font-family:var(--font-sans);
+  flex-shrink:0; margin-top:1px;
+}
+.export-btn:hover { border-color:var(--blue); color:var(--blue); background:#0EA5E908; }
+.export-btn:active { transform:scale(0.96); }
+.export-btn.ok { border-color:var(--green); color:var(--green); background:var(--green-bg); }
+
+/* ── Node cards ── */
+.node-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+@media(max-width:800px) { .node-grid { grid-template-columns:repeat(2,1fr); } }
+@media(max-width:480px) { .node-grid { grid-template-columns:1fr; } }
+.nc {
+  background:var(--bg); border:1px solid var(--border); border-radius:6px;
+  padding:10px 12px;
+}
+.nc-head { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+.nc-name { font-size:0.7rem; font-weight:600; color:var(--text); }
+.nc-region { font-size:0.55rem; color:var(--text3); font-family:var(--font-mono); }
+.nc-status { margin-left:auto; padding:1px 7px; border-radius:99px; font-size:0.55rem; font-weight:600; }
+.nc-status.clean    { background:var(--green-bg); color:var(--green); }
+.nc-status.moderate { background:var(--amber-bg); color:var(--amber); }
+.nc-status.dirty    { background:var(--red-bg);   color:var(--red); }
+.nc-util-wrap { flex:1; height:4px; background:var(--border); border-radius:99px; overflow:hidden; }
+.nc-util-fill { height:100%; border-radius:99px; }
+.util-pct { font-size:0.6rem; font-weight:600; color:var(--text); font-family:var(--font-mono); min-width:24px; text-align:right; }
+.nc-meta { display:flex; align-items:center; justify-content:space-between; margin-top:6px; font-size:0.6rem; color:var(--text3); }
+
+/* ── Color legend ── */
+.color-legend { display:flex; gap:12px; margin-top:8px; font-size:0.6rem; color:var(--text3); }
+.color-legend span { display:flex; align-items:center; gap:4px; }
+.color-swatch { display:inline-block; width:8px; height:8px; border-radius:2px; }
+
+/* ── Info tooltip ── */
+.info-tip {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:13px; height:13px; border-radius:50%;
+  background:var(--text3); color:#fff; font-size:0.5rem; font-weight:700;
+  cursor:help; position:relative;
+}
+.info-tip:hover::after {
+  content:attr(data-tip);
+  position:absolute; bottom:calc(100% + 5px); left:50%; transform:translateX(-50%);
+  background:var(--text); color:#fff; font-size:0.6rem;
+  padding:5px 9px; border-radius:4px; white-space:nowrap; z-index:200;
+}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <h1>Carbon-Aware Scheduler
+      <small>Live simulation — tasks are routed to whichever data center node has the cleanest grid power right now, while still meeting their deadline</small>
+    </h1>
+  </div>
+  <div class="head-right">
+    <span class="conn"><span class="conn-dot" id="conn-dot"></span><span id="conn-label">Disconnected</span></span>
+    <span class="clock-badge" id="hdr-clock">00:00</span>
+    <span class="phase-badge" id="hdr-phase">&#127769; Night</span>
+  </div>
+</div>
+
+<div id="emergency" class="banner banner-danger">
+  <span>&#9888;</span> Emergency mode active — all nodes accepting any task
+</div>
+<div id="deferred-release" class="banner banner-success">
+  <span>&#10003;</span> Low-carbon window opened — deferred tasks released to ready queue
+</div>
+
+<div id="page-subhead">
+  Live simulation&ensp;&middot;&ensp;Carbon intensity from Electricity Maps API with synthetic fallback
+</div>
+
+<div id="badge-bar">
+  <span class="badge badge-blue" id="ci-range-badge">— gCO₂/kWh</span>
+  <span class="badge badge-green" id="avail-badge">—</span>
+  <span class="badge badge-muted" id="power-badge">—</span>
+  <span class="badge badge-green" id="deferred-badge">—</span>
+  <span class="badge badge-green" id="sla-badge">—</span>
+  <span class="badge badge-blue" id="mode-badge">—</span>
+</div>
+
+<div id="kpi-strip">
+  <div class="kpi">
+    <span class="kpi-value" id="s-hour">0</span>
+    <span class="kpi-label">Sim Hour</span>
+    <span class="kpi-sub" id="s-min">elapsed minutes</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="s-assigned">0</span>
+    <span class="kpi-label">Tasks Assigned</span>
+    <span class="kpi-sub">total across all nodes</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="s-ticks">0</span>
+    <span class="kpi-label">Scheduler Ticks</span>
+    <span class="kpi-sub" id="s-skipped">0 skipped</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="s-ready">0</span>
+    <span class="kpi-label">Queue Ready</span>
+    <span class="kpi-sub" id="s-deferred">deferred: 0</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="s-sla">0</span>
+    <span class="kpi-label">SLA Violations <span class="info-tip" data-tip="Service Level Agreement — tasks that missed their deadline window">ⓘ</span></span>
+    <span class="kpi-sub">last hour</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="s-occ">0</span>
+    <span class="kpi-label">OCC Conflicts <span class="info-tip" data-tip="Optimistic Concurrency Control — lock retries when two ticks try to assign to the same node at once">ⓘ</span></span>
+    <span class="kpi-sub" id="s-skipped-occ">lock retries</span>
+  </div>
+</div>
+
+<div id="main">
+
+  <!-- Row 1: CI + Queue -->
+  <div class="row-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Carbon Intensity by Node</div>
+          <div class="panel-sub">gCO₂/kWh per node over time &middot; green zone = clean (&lt;200), red zone = dirty (&gt;400)</div>
+        </div>
+        <button class="export-btn" data-chart="chart-ci">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:200px;">
+        <canvas id="chart-ci"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Queue Depth</div>
+          <div class="panel-sub">Tasks waiting to be scheduled (ready) vs held for low-carbon window (deferred)</div>
+        </div>
+        <button class="export-btn" data-chart="chart-queue">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:200px;">
+        <canvas id="chart-queue"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Power + Tasks + Mode -->
+  <div class="row-3">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Node Power</div>
+          <div class="panel-sub">Power draw per node sorted ascending &middot; colored by carbon state</div>
+        </div>
+        <button class="export-btn" data-chart="chart-energy">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:220px;">
+        <canvas id="chart-energy"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Task Timeline</div>
+          <div class="panel-sub">On Time / Rescheduled / SLA Risk</div>
+        </div>
+        <button class="export-btn" data-chart="chart-tasks">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:200px;">
+        <canvas id="chart-tasks"></canvas>
+      </div>
+      <div class="color-legend">
+        <span><span class="color-swatch" style="background:#10B981cc;"></span>On Time</span>
+        <span><span class="color-swatch" style="background:#0EA5E9cc;"></span>Rescheduled</span>
+        <span><span class="color-swatch" style="background:#EF4444cc;"></span>SLA Risk</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Scheduler Mode</div>
+          <div class="panel-sub">Optimization algorithm in use &middot; <span class="info-tip" data-tip="Non-dominated Sorting Genetic Algorithm II — multi-objective evolutionary optimizer that balances carbon, latency, energy, and congestion">ⓘ NSGA-II</span></div>
+        </div>
+        <button class="export-btn" data-chart="chart-mode">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:190px;">
+        <canvas id="chart-mode"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Nodes + Pareto + SLA/HV -->
+  <div class="row-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Node Status</div>
+          <div class="panel-sub">Carbon intensity, utilization, power state per node</div>
+        </div>
+        <button class="export-btn" onclick="exportNodeGrid()">&#8595; Export PNG</button>
+      </div>
+      <div class="node-grid" id="node-grid"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Pareto Front</div>
+          <div class="panel-sub">Last 5 NSGA-II runs &middot; carbon cost vs latency cost trade-off</div>
+        </div>
+        <button class="export-btn" data-chart="chart-pareto">&#8595; Export PNG</button>
+      </div>
+      <div class="chart-box" style="min-height:160px;">
+        <canvas id="chart-pareto"></canvas>
+      </div>
+      <div style="margin-top:12px;">
+        <div class="panel" style="background:var(--bg); border-color:var(--border); padding:14px 16px;">
+          <div class="panel-head" style="margin-bottom:10px;">
+            <div>
+              <div class="panel-title">SLA &amp; Hypervolume</div>
+              <div class="panel-sub">SLA compliance (on-time vs violations) and NSGA-II solution quality</div>
+            </div>
+            <button class="export-btn" onclick="exportSlaHvPanel()">&#8595; Export PNG</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;">
+            <div class="chart-box" style="min-height:110px;">
+              <canvas id="chart-sla"></canvas>
+            </div>
+            <div class="chart-box" style="min-height:110px;">
+              <canvas id="chart-hv"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- #main -->
+
+<script>
+'use strict';
+// =============================================================================
+// Constants
+// =============================================================================
+const API = '';
+const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`;
+const MAX_HISTORY = 90;
+const POLL_INTERVAL_MS = 8000;
+
+const NODE_IDS = [
+  'edge-node-01','edge-node-02','edge-node-03','edge-node-04','edge-node-05',
+  'cloud-node-us-east','cloud-node-eu-west','cloud-node-ap-south'
+];
+const NODE_LABELS = {
+  'edge-node-01':'E01·Solar','edge-node-02':'E02·GB','edge-node-03':'E03·DE',
+  'edge-node-04':'E04·FR','edge-node-05':'E05·NL',
+  'cloud-node-us-east':'C·US-E','cloud-node-eu-west':'C·EU-W','cloud-node-ap-south':'C·AP-S'
+};
+const NODE_SHORT = {
+  'edge-node-01':'SOLAR','edge-node-02':'GB','edge-node-03':'DE',
+  'edge-node-04':'FR','edge-node-05':'NL',
+  'cloud-node-us-east':'US-E','cloud-node-eu-west':'EU-W','cloud-node-ap-south':'AP-S'
+};
+const NODE_COLORS = ['#0EA5E9','#6366F1','#8B5CF6','#10B981','#F59E0B','#EF4444','#14B8A6','#F97316'];
+
+// =============================================================================
+// State
+// =============================================================================
+const state = {
+  ws: null, wsRetries: 0,
+  prevDeferred: 0, prevModeLabel: '',
+  history: { ci:[], q:[], hv:[], task:{} },
+  simStatus: { tick_count:0, skipped_ticks:0, total_assigned:0, total_occ_conflicts:0 },
+};
+
+// =============================================================================
+// Semantic helpers (green=low/healthy, amber=medium, red=high)
+// =============================================================================
+function ciLabel(ci) {
+  if (ci == null) return {cls:'moderate', word:'—'};
+  if (ci < 150)  return {cls:'clean', word:'Clean'};
+  if (ci < 300)  return {cls:'moderate', word:'Moderate'};
+  return {cls:'dirty', word:'Dirty'};
+}
+function ciColor(ci) {
+  if (ci == null) return '#9CA3B0';
+  if (ci < 150)  return '#10B981';
+  if (ci < 300)  return '#F59E0B';
+  return '#EF4444';
+}
+function ciColorAlpha(ci, a) {
+  const c = ciColor(ci); return c + Math.round(a*255).toString(16).padStart(2,'0');
+}
+function utilColor(u) {
+  if (u < 0.5) return '#10B981'; if (u < 0.75) return '#F59E0B'; return '#EF4444';
+}
+function slaClass(rate) {
+  if (rate > 10) return 'red'; if (rate > 2) return 'amber'; return 'green';
+}
+
+// =============================================================================
+// Chart.js config
+// =============================================================================
+Chart.defaults.color = '#5B6778';
+Chart.defaults.borderColor = '#E2E6ED';
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size = 10;
+Chart.defaults.plugins.legend.labels.boxWidth = 10;
+Chart.defaults.plugins.legend.labels.padding = 10;
+Chart.defaults.animation.duration = 400;
+const gridOpts = () => ({ color:'#F0F1F3', drawBorder:false });
+const tickOpts = () => ({ color:'#9CA3B0', maxTicksLimit:6, maxRotation:0 });
+
+// ── Custom plugin: CI clean/dirty zone background ─────────────────
+const ciZonePlugin = {
+  id: 'ciZone',
+  beforeDraw(chart) {
+    const ctx = chart.ctx;
+    const yAxis = chart.scales.y;
+    if (!yAxis) return;
+    const cleanTop = yAxis.getPixelForValue(200);
+    const dirtyBot = yAxis.getPixelForValue(400);
+    const chartArea = chart.chartArea;
+    if (!chartArea) return;
+    ctx.save();
+    ctx.fillStyle = '#D1FAE544';
+    ctx.fillRect(chartArea.left, cleanTop, chartArea.right - chartArea.left, chartArea.bottom - cleanTop);
+    if (dirtyBot) {
+      ctx.fillStyle = '#FEE2E244';
+      ctx.fillRect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, dirtyBot - chartArea.top);
+    }
+    ctx.restore();
+  }
+};
+
+// ── Custom plugin: line-end labels for CI chart ────────────────────
+const lineLabelPlugin = {
+  id: 'lineLabel',
+  afterDraw(chart) {
+    const ctx = chart.ctx;
+    chart.data.datasets.forEach((ds, i) => {
+      const meta = chart.getDatasetMeta(i);
+      if (!meta.hidden && meta.data.length > 0) {
+        const last = meta.data[meta.data.length - 1];
+        if (last && last.y !== undefined) {
+          ctx.save();
+          ctx.font = '8px JetBrains Mono, monospace';
+          ctx.fillStyle = ds.borderColor;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ds.label, last.x + 4, last.y);
+          ctx.restore();
+        }
+      }
+    });
+  }
+};
+
+// ── Custom plugin: donut center text ──────────────────────────────
+const centerTextPlugin = {
+  id: 'centerText',
+  afterDraw(chart) {
+    if (chart.config.type !== 'doughnut') return;
+    const { width, height, ctx } = chart;
+    ctx.save();
+    const cx = width / 2, cy = height / 2;
+    const text = chart._centerText || '—';
+    const pct = chart._centerPct || '';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 16px Inter, sans-serif';
+    ctx.fillStyle = '#1A1D23';
+    ctx.fillText(text, cx, cy - 5);
+    if (pct) {
+      ctx.font = '10px Inter, sans-serif';
+      ctx.fillStyle = '#5B6778';
+      ctx.fillText(pct, cx, cy + 14);
+    }
+    ctx.restore();
+  }
+};
+
+// =============================================================================
+// Charts
+// =============================================================================
+const charts = {};
+function initCharts() {
+  // ── 1. Carbon Intensity ───────────────────────────────────────
+  charts.ci = new Chart(document.getElementById('chart-ci'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: NODE_IDS.map((id, i) => ({
+        label: NODE_LABELS[id], data: [],
+        borderColor: NODE_COLORS[i], backgroundColor: NODE_COLORS[i] + '15',
+        borderWidth: 1.5, pointRadius: 0, tension: 0.3, fill: false,
+      }))
+    },
+    plugins: [ciZonePlugin, lineLabelPlugin],
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ display:false },
+        tooltip:{ callbacks:{ label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(0)} gCO₂/kWh` }}
+      },
+      scales:{
+        x:{ grid:gridOpts(), ticks:tickOpts() },
+        y:{ grid:gridOpts(), min:0,
+            ticks:{ ...tickOpts(), callback:v=>`${v}` },
+            title:{ display:true, text:'gCO₂/kWh', color:'#9CA3B0', font:{size:9, family:"'Inter', sans-serif"} }}
+      }
+    }
+  });
+
+  // ── 2. Queue Depth ────────────────────────────────────────────
+  charts.queue = new Chart(document.getElementById('chart-queue'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label:'Ready', data:[], borderColor:'#0EA5E9', backgroundColor:'#0EA5E918', fill:true, borderWidth:1.5, pointRadius:0, tension:0.4 },
+        { label:'Deferred (waiting for cleaner power)', data:[], borderColor:'#10B981', backgroundColor:'#10B98118', fill:true, borderWidth:1.5, pointRadius:0, tension:0.4, borderDash:[4,2] },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ position:'bottom', labels:{boxHeight:2, font:{size:9}} },
+        tooltip:{ callbacks:{ label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y} tasks` }}
+      },
+      scales:{
+        x:{ grid:gridOpts(), ticks:tickOpts() },
+        y:{ grid:gridOpts(), ticks:{ ...tickOpts(), callback:v=>`${v}` }, title:{ display:true, text:'Tasks waiting', color:'#9CA3B0', font:{size:9}} }
+      }
+    }
+  });
+
+  // ── 3. Node Power (sorted by value, colored by carbon state) ──
+  charts.energy = new Chart(document.getElementById('chart-energy'), {
+    type: 'bar',
+    data: { labels:[], datasets:[
+      { label:'Power', data:[], backgroundColor:[], borderRadius:3, borderWidth:0 }
+    ]},
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: ctx => ` ${ctx.label}: ${ctx.parsed.x} W` }} },
+      scales:{
+        x:{ grid:gridOpts(), ticks:{ ...tickOpts(), callback:v=>`${v}W` }, title:{ display:true, text:'Watts', color:'#9CA3B0', font:{size:9}} },
+        y:{ grid:{ display:false }, ticks:{ color:'#5B6778', font:{size:9, family:"'Inter', sans-serif"} } }
+      }
+    }
+  });
+
+  // ── 4. Task Timeline ──────────────────────────────────────────
+  charts.tasks = new Chart(document.getElementById('chart-tasks'), {
+    type: 'bar',
+    data: { labels:[], datasets:[
+      { label:'On Time',      data:[], backgroundColor:'#10B981cc', borderRadius:2 },
+      { label:'Rescheduled',  data:[], backgroundColor:'#0EA5E9cc', borderRadius:2 },
+      { label:'SLA Risk',     data:[], backgroundColor:'#EF4444cc', borderRadius:2 },
+    ]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}` }} },
+      scales:{
+        x:{ stacked:true, grid:{ display:false }, ticks:tickOpts() },
+        y:{ stacked:true, grid:gridOpts(), ticks:tickOpts(), title:{ display:true, text:'Tasks', color:'#9CA3B0', font:{size:9}} }
+      }
+    }
+  });
+
+  // ── 5. Scheduler Mode donut (center text via plugin) ──────────
+  charts.mode = new Chart(document.getElementById('chart-mode'), {
+    type: 'doughnut',
+    data: { labels:['NSGA-II','Greedy','Overload','Emergency'],
+      datasets:[{ data:[0,0,0,0],
+        backgroundColor:['#0EA5E9','#10B981','#F59E0B','#EF4444'],
+        borderWidth:0, hoverOffset:4 }]
+    },
+    plugins: [centerTextPlugin],
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'72%',
+      plugins:{
+        legend:{ position:'bottom', labels:{boxHeight:6, font:{size:9}} },
+        tooltip:{ callbacks:{ label: ctx => ` ${ctx.label}: ${ctx.parsed} runs` }}
+      }
+    }
+  });
+
+  // ── 6. Pareto Front ───────────────────────────────────────────
+  charts.pareto = new Chart(document.getElementById('chart-pareto'), {
+    type: 'scatter',
+    data: { datasets:[{
+      label:'Pareto solutions', data:[],
+      backgroundColor:'#0EA5E988', pointRadius:5, pointHoverRadius:7,
+      borderColor:'#0EA5E9', borderWidth:1,
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{
+        label: ctx => `carbon:${ctx.parsed.x?.toFixed(3)}  latency:${ctx.parsed.y?.toFixed(3)}`
+      }}},
+      scales:{
+        x:{ grid:gridOpts(), ticks:tickOpts(), title:{ display:true, text:'Carbon Cost', color:'#9CA3B0', font:{size:9}} },
+        y:{ grid:gridOpts(), ticks:tickOpts(), title:{ display:true, text:'Latency Cost', color:'#9CA3B0', font:{size:9}} }
+      }
+    }
+  });
+
+  // ── 7. SLA doughnut ───────────────────────────────────────────
+  charts.sla = new Chart(document.getElementById('chart-sla'), {
+    type: 'doughnut',
+    data: { labels:['On Time','Violations'],
+      datasets:[{ data:[100,0], backgroundColor:['#E5E7EB','#EF4444'], borderWidth:0, hoverOffset:4 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'72%',
+      plugins:{ legend:{ display:false } }
+    }
+  });
+
+  // ── 8. Hypervolume trend ──────────────────────────────────────
+  charts.hv = new Chart(document.getElementById('chart-hv'), {
+    type: 'line',
+    data: { labels:[], datasets:[{
+      label:'Hypervolume', data:[],
+      borderColor:'#8B5CF6', backgroundColor:'#8B5CF615', fill:true,
+      borderWidth:2, pointRadius:0, tension:0.4,
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ grid:gridOpts(), ticks:tickOpts() },
+        y:{ grid:gridOpts(), ticks:{ ...tickOpts(), callback:v=>v.toFixed(2) }, min:0,
+            title:{ display:true, text:'Hypervolume', color:'#9CA3B0', font:{size:9}} }
+      }
+    }
+  });
+}
+
+// =============================================================================
+// PNG export
+// =============================================================================
+function copyCanvasToClipboard(canvas, btn) {
+  canvas.toBlob(blob => {
+    const name = btn.dataset.chart || 'chart';
+    if (!blob) { downloadCanvas(canvas, name); flashBtn(btn, 'Downloaded'); return; }
+    try {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => {
+        flashBtn(btn, 'Copied!');
+      }).catch(() => {
+        downloadCanvas(canvas, name);
+        flashBtn(btn, 'Downloaded');
+      });
+    } catch(e) {
+      downloadCanvas(canvas, name);
+      flashBtn(btn, 'Downloaded');
+    }
+  });
+}
+
+function downloadCanvas(canvas, name) {
+  const link = document.createElement('a');
+  link.download = `${name}.png`;
+  link.href = canvas.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function flashBtn(btn, text) {
+  const orig = btn.innerHTML;
+  btn.innerHTML = '&#10003; ' + text;
+  btn.classList.add('ok');
+  setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('ok'); }, 2000);
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.export-btn[data-chart]');
+  if (!btn) return;
+  const canvas = document.getElementById(btn.dataset.chart);
+  if (!canvas) return;
+  copyCanvasToClipboard(canvas, btn);
+});
+
+function exportNodeGrid() {
+  const btn = document.querySelector('[onclick="exportNodeGrid()"]');
+  const grid = document.getElementById('node-grid');
+  if (!grid) return;
+  html2canvas(grid, { backgroundColor:'#fff', scale:2, useCORS:true }).then(canvas => {
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      try {
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      } catch(e) {}
+      const link = document.createElement('a');
+      link.download = 'node-status.png';
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (btn) flashBtn(btn, 'Copied!');
+    });
+  }).catch(() => { if (btn) flashBtn(btn, 'Error'); });
+}
+
+function exportSlaHvPanel() {
+  const btn = document.querySelector('[onclick="exportSlaHvPanel()"]');
+  if (!btn) return;
+  const panel = btn.closest('.panel');
+  if (!panel) return;
+  html2canvas(panel, { backgroundColor:'#fff', scale:2, useCORS:true }).then(canvas => {
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      try {
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      } catch(e) {}
+      const link = document.createElement('a');
+      link.download = 'sla-hypervolume.png';
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (btn) flashBtn(btn, 'Copied!');
+    });
+  }).catch(() => { if (btn) flashBtn(btn, 'Error'); });
+}
+
+// =============================================================================
+// WebSocket
+// =============================================================================
+function connect() {
+  const ws = new WebSocket(WS_URL);
+  state.ws = ws;
+  const dot   = document.getElementById('conn-dot');
+  const label = document.getElementById('conn-label');
+  ws.onopen = () => { dot.className = 'conn-dot live'; label.textContent = 'Live'; fetchSlowData(); };
+  ws.onmessage = e => { try { handleMessage(JSON.parse(e.data)); } catch(err) { console.error(err); } };
+  ws.onclose = () => {
+    dot.className = 'conn-dot'; label.textContent = 'Reconnecting…';
+    const delay = Math.min(30000, 1000 * Math.pow(1.5, state.wsRetries++));
+    setTimeout(connect, delay);
+  };
+  ws.onerror = () => ws.close();
+}
+
+// =============================================================================
+// Message handler
+// =============================================================================
+function handleMessage(msg) {
+  if (msg.type !== 'state_update') return;
+  const { clock, nodes, queue, sla_violations_last_hour, hypervolume_latest, emergency_active, scheduler_mode_counts } = msg;
+  const label = `${clock.sim_hour}:${String(clock.sim_minute).padStart(2,'0')}`;
+
+  // Header
+  document.getElementById('hdr-clock').textContent = label;
+  document.getElementById('hdr-phase').textContent =
+    clock.is_renewable_peak ? '\u{1F331} Renewable Peak' : clock.is_daytime ? '\u2600 Daytime' : '\u{1F319} Night';
+
+  // KPI strip
+  document.getElementById('s-hour').textContent = clock.sim_hour;
+  document.getElementById('s-min').textContent  = `${clock.sim_minute} min`;
+  const { tick_count, skipped_ticks, total_assigned, total_occ_conflicts } = state.simStatus;
+  document.getElementById('s-assigned').textContent = total_assigned;
+  document.getElementById('s-ticks').textContent    = `${tick_count} ticks`;
+  document.getElementById('s-ready').textContent    = queue.ready;
+  document.getElementById('s-deferred').textContent = `${queue.ready} ready \u00B7 ${queue.deferred} deferred`;
+  document.getElementById('s-sla').textContent      = sla_violations_last_hour;
+  document.getElementById('s-sla').className        = `kpi-value ${sla_violations_last_hour > 5 ? 'red' : sla_violations_last_hour > 0 ? 'amber' : 'green'}`;
+  document.getElementById('s-occ').textContent      = total_occ_conflicts;
+  document.getElementById('s-skipped').textContent  = `${skipped_ticks} skipped`;
+  document.getElementById('s-skipped-occ').textContent = `${skipped_ticks} skipped \u00B7 ${total_occ_conflicts} conflicts`;
+
+  // Banners
+  document.getElementById('emergency').classList.toggle('show', emergency_active);
+  const defNow = queue.deferred;
+  if (state.prevDeferred > defNow && state.prevDeferred > 0) {
+    const el = document.getElementById('deferred-release');
+    el.classList.add('show');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.remove('show'), 6000);
+  }
+  state.prevDeferred = defNow;
+  document.getElementById('deferred-badge').textContent = `${defNow} deferred${defNow>0?' \u{1F331}':''}`;
+
+  // Node cards
+  renderNodeCards(nodes);
+
+  // ── CI chart ──
+  const ciVals = NODE_IDS.map(id => { const n=nodes.find(x=>x.node_id===id); return n?n.marginal_ci:null; });
+  pushHistory(state.history.ci, {label, values:ciVals}, MAX_HISTORY);
+  const ciD = state.history.ci;
+  charts.ci.data.labels = ciD.map(d=>d.label);
+  if (ciD[0]) ciD[0].values.forEach((_,i) => { charts.ci.data.datasets[i].data = ciD.map(d=>d.values[i]); });
+  charts.ci.update('none');
+  const cis = nodes.map(n=>n.marginal_ci).filter(Boolean);
+  if (cis.length) document.getElementById('ci-range-badge').textContent = `${Math.min(...cis).toFixed(0)}–${Math.max(...cis).toFixed(0)} gCO\u2082/kWh`;
+
+  // ── Queue chart ──
+  pushHistory(state.history.q, {label, ready:queue.ready, deferred:queue.deferred}, MAX_HISTORY);
+  charts.queue.data.labels = state.history.q.map(d=>d.label);
+  charts.queue.data.datasets[0].data = state.history.q.map(d=>d.ready);
+  charts.queue.data.datasets[1].data = state.history.q.map(d=>d.deferred);
+  charts.queue.update('none');
+
+  // ── Energy chart (sorted by power, colored by CI) ──
+  const ns = [...nodes].sort((a,b)=>a.power_watts-b.power_watts);
+  charts.energy.data.labels = ns.map(n=>NODE_LABELS[n.node_id]||n.node_id);
+  charts.energy.data.datasets[0].data = ns.map(n=>+n.power_watts.toFixed(1));
+  charts.energy.data.datasets[0].backgroundColor = ns.map(n =>
+    n.power_state==='sleeping'?'#D1D5DB':n.power_state==='waking'?'#FDE68A':ciColorAlpha(n.marginal_ci,0.85)
+  );
+  const totalW = ns.reduce((s,n)=>s+n.power_watts,0);
+  document.getElementById('power-badge').textContent = `${totalW.toFixed(0)} W total`;
+  charts.energy.update('none');
+
+  // ── Scheduler mode ──
+  const mc = scheduler_mode_counts || {};
+  const mV = [mc.nsga2||0, mc.greedy||0, mc.greedy_overload||0, mc.emergency||0];
+  charts.mode.data.datasets[0].data = mV;
+  const totMode = mV.reduce((a,b)=>a+b,0);
+  const modeLabels = ['NSGA-II','Greedy','Overload','Emergency'];
+  const domIdx = mV.indexOf(Math.max(...mV));
+  const domName = totMode>0 ? modeLabels[domIdx] : '';
+  const domPct  = totMode>0 ? `${Math.round(mV[domIdx]/totMode*100)}%` : '';
+  charts.mode._centerText = domName;
+  charts.mode._centerPct = domPct;
+  charts.mode.update('none');
+  document.getElementById('mode-badge').textContent = totMode>0 ? `${Math.round((mc.nsga2||0)/totMode*100)}% NSGA-II` : '—';
+
+  // ── Hypervolume ──
+  if (hypervolume_latest != null) {
+    pushHistory(state.history.hv, {label, value:hypervolume_latest}, MAX_HISTORY);
+    charts.hv.data.labels = state.history.hv.map(d=>d.label);
+    charts.hv.data.datasets[0].data = state.history.hv.map(d=>d.value);
+    charts.hv.update('none');
+  }
+}
+
+// =============================================================================
+// Node cards (tiles)
+// =============================================================================
+function renderNodeCards(nodes) {
+  const grid = document.getElementById('node-grid');
+  const available = nodes.filter(n=>n.is_available).length;
+  document.getElementById('avail-badge').textContent = `${available}/${nodes.length} active`;
+
+  grid.innerHTML = [...nodes].sort((a,b)=>a.node_id.localeCompare(b.node_id)).map(n => {
+    const pct = Math.round(n.utilization*100);
+    const {cls, word} = ciLabel(n.marginal_ci);
+    const psColor = n.power_state==='active'?'#10B981':n.power_state==='waking'?'#F59E0B':'#D1D5DB';
+    const psTitle = n.power_state==='active'?'Active':n.power_state==='waking'?'Waking':'Sleeping';
+    return `<div class="nc">
+      <div class="nc-head">
+        <span class="nc-name">${NODE_LABELS[n.node_id]||n.node_id}</span>
+        <span class="nc-region">${NODE_SHORT[n.node_id]||''}</span>
+        <span class="nc-status ${cls}">${word}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;position:relative">
+        <div class="nc-util-wrap"><div class="nc-util-fill" style="width:${pct}%;background:${utilColor(n.utilization)}"></div></div>
+        <span class="util-pct">${pct}%</span>
+      </div>
+      <div class="nc-meta">
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:5px;height:5px;border-radius:50%;background:${psColor};display:inline-block"></span>${psTitle}</span>
+        <span>${n.power_watts.toFixed(0)} W</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// =============================================================================
+// REST polls
+// =============================================================================
+async function fetchSlowData() {
+  await Promise.all([fetchSlaData(), fetchParetoData(), fetchSimStatus(), fetchTaskTimeline()]);
+  setInterval(() => { fetchSlaData(); fetchParetoData(); fetchSimStatus(); fetchTaskTimeline(); }, POLL_INTERVAL_MS);
+}
+
+async function fetchSimStatus() {
+  try {
+    const r = await fetch(`${API}/api/v1/simulation/status`);
+    if (!r.ok) return;
+    const d = await r.json();
+    state.simStatus = { tick_count:d.tick_count, skipped_ticks:d.skipped_ticks, total_assigned:d.total_assigned, total_occ_conflicts:d.total_occ_conflicts };
+    document.getElementById('s-assigned').textContent = d.total_assigned;
+    document.getElementById('s-ticks').textContent    = `${d.tick_count} ticks`;
+    document.getElementById('s-occ').textContent      = d.total_occ_conflicts;
+    document.getElementById('s-skipped').textContent  = `${d.skipped_ticks} ticks skipped`;
+  } catch(e) {}
+}
+
+async function fetchSlaData() {
+  try {
+    const r = await fetch(`${API}/api/v1/metrics/sla`);
+    if (!r.ok) return;
+    const d = await r.json();
+    const rate = d.violation_rate_pct || 0;
+    charts.sla.data.datasets[0].data = [Math.max(0,100-rate), rate];
+    charts.sla.data.datasets[0].backgroundColor[1] = rate>10?'#EF4444':rate>2?'#F59E0B':'#10B98144';
+    charts.sla.update();
+    document.getElementById('sla-badge').textContent = `${rate.toFixed(1)}% violation rate`;
+    document.getElementById('sla-badge').className = `badge ${slaClass(rate)}`;
+  } catch(e) {}
+}
+
+async function fetchParetoData() {
+  try {
+    const r = await fetch(`${API}/api/v1/schedule/optimization?limit=5`);
+    if (!r.ok) return;
+    const runs = await r.json();
+    const points = [];
+    for (const run of runs) {
+      const coords = run.pareto_front_coordinates;
+      if (!Array.isArray(coords)) continue;
+      for (const c of coords) {
+        if (c && typeof c==='object' && 'carbon' in c) points.push({x:+c.carbon.toFixed(4),y:+c.latency.toFixed(4)});
+        else if (Array.isArray(c) && c.length>=2) points.push({x:+c[0].toFixed(4),y:+c[1].toFixed(4)});
+      }
+    }
+    if (points.length) { charts.pareto.data.datasets[0].data = points; charts.pareto.update(); }
+  } catch(e) {}
+}
+
+async function fetchTaskTimeline() {
+  try {
+    const [comp, pend, viol] = await Promise.all([
+      fetch(`${API}/api/v1/tasks?status=completed&limit=500`).then(r=>r.json()),
+      fetch(`${API}/api/v1/tasks?status=pending&limit=500`).then(r=>r.json()),
+      fetch(`${API}/api/v1/tasks?status=sla_violated&limit=500`).then(r=>r.json()),
+    ]);
+    const byHour = tasks => { const m={}; for (const t of (tasks.tasks||[])) { const h=t.simulated_hour??0; m[h]=(m[h]||0)+1; } return m; };
+    const cMap=byHour(comp), pMap=byHour(pend), vMap=byHour(viol);
+    const allHours = [...new Set([...Object.keys(cMap),...Object.keys(pMap),...Object.keys(vMap)])].map(Number).sort((a,b)=>a-b);
+    if (!allHours.length) return;
+    charts.tasks.data.labels = allHours.map(h=>`h${h}`);
+    charts.tasks.data.datasets[0].data = allHours.map(h=>cMap[h]||0);
+    charts.tasks.data.datasets[1].data = allHours.map(h=>pMap[h]||0);
+    charts.tasks.data.datasets[2].data = allHours.map(h=>vMap[h]||0);
+    charts.tasks.update();
+  } catch(e) {}
+}
+
+// =============================================================================
+// Utilities
+// =============================================================================
+function pushHistory(arr, item, max) { arr.push(item); if(arr.length>max) arr.shift(); }
+
+// =============================================================================
+// Boot
+// =============================================================================
+initCharts();
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+# =============================================================================
+# .gitignore — Carbon-Aware Dynamic Task Scheduler
+# =============================================================================
+
+# ── Secrets — NEVER commit ───────────────────────────────────────────────────
+.env
+*.env
+!.env.example
+secrets/
+
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+wheels/
+.eggs/
+pip-wheel-metadata/
+*.whl
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+ENV/
+env/
+.python-version
+
+# ── Type checkers / linters ───────────────────────────────────────────────────
+.mypy_cache/
+.ruff_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+nosetests.xml
+test-results/
+
+# ── IDEs ─────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+.claude/
+
+# ── Docker ───────────────────────────────────────────────────────────────────
+# (compose files are committed; override files are not)
+docker-compose.override.yml
+
+# ── Database ──────────────────────────────────────────────────────────────────
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
+
+# ── Alembic ───────────────────────────────────────────────────────────────────
+# migrations are committed; only exclude generated SQL exports
+migrations/output/
+
+# ── Benchmark & research outputs ─────────────────────────────────────────────
+benchmarks/results/
+!benchmarks/results/.gitkeep
+research/outputs/
+*.csv
+!tests/fixtures/*.csv          # keep test fixtures
+*.parquet
+*.pkl
+*.h5
+*.npy
+*.npz
+
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ── Node (if any frontend tooling is added later) ────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-error.log
+
+# ── LaTeX ────────────────────────────────────────────────────────────────────
+*.aux
+*.lof
+*.log
+*.lot
+*.fls
+*.out
+*.toc
+*.fmt
+*.fot
+*.cb
+*.cb2
+.*.lb
+*.dvi
+*.ps
+*.eps
+*.pdf
+*.png
+!figures/*.pdf
+!figures/*.png
+*.synctex.gz
+*.synctex(busy)
+*.synctex
+*.xdy
+*.tdo
+*.bbl
+*.bcf
+*.blg
+*-blx.aux
+*-blx.bib
+*.run.xml
+*.fdb_latexmk
+*.snm
+*.nav
+*.vrb

@@ -1,0 +1,40 @@
+# requirements.txt — Carbon-Aware Dynamic Task Scheduler
+# All versions pinned for reproducible builds.
+# Tested with Python 3.11.
+
+# ── Web framework ─────────────────────────────────────────────────────────
+fastapi==0.136.3
+uvicorn[standard]==0.34.0        # [standard] includes httptools, uvloop, websockets
+starlette==0.46.2                # pinned transitively — fastapi depends on it
+
+# ── HTTP client (benchmarks + health-check integration tests) ────────────
+httpx==0.28.1
+
+# ── Data validation ───────────────────────────────────────────────────────
+pydantic==2.13.4
+pydantic-settings==2.14.1
+
+# ── Database ─────────────────────────────────────────────────────────────
+sqlalchemy==2.0.50               # async ORM; must be 2.x for mapped_column API
+asyncpg==0.31.0                  # async PostgreSQL driver
+psycopg2-binary==2.9.10          # sync driver (Alembic migrations only)
+alembic==1.16.2                  # schema migrations (Installment 9)
+
+# ── Multi-objective optimisation ─────────────────────────────────────────
+pymoo==0.6.1.6                   # NSGA-II, HV indicator
+numpy==2.4.4                     # required by pymoo; also used in SchedulingProblem
+matplotlib==3.10.3               # benchmark report plots
+
+# ── Observability ─────────────────────────────────────────────────────────
+structlog==25.5.0                # structured JSON logging
+prometheus-client==0.21.1        # Prometheus metrics scrape endpoint (/metrics)
+
+# ── File uploads / form data ─────────────────────────────────────────────
+python-multipart==0.0.20         # required by FastAPI for Form() fields
+
+# ── WebSocket ─────────────────────────────────────────────────────────────
+websockets==16.0                 # used by uvicorn[standard] and dashboard WS client
+
+# Test tooling
+pytest==8.4.0                    # included smoke tests
+pytest-asyncio==1.0.0            # async smoke tests
